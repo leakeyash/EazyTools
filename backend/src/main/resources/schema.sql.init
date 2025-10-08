@@ -1,0 +1,32 @@
+CREATE TABLE social_insurance_type (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(50) NOT NULL,
+    city_name VARCHAR(50) NOT NULL,
+    base_lower DOUBLE NOT NULL,
+    base_upper DOUBLE NOT NULL,
+    employer_ratio DOUBLE NOT NULL,
+    employee_ratio DOUBLE NOT NULL
+);
+
+CREATE TABLE housing_fund (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    city_name VARCHAR(50) NOT NULL,
+    base_lower DOUBLE NOT NULL,
+    base_upper DOUBLE NOT NULL,
+    employer_ratio DOUBLE NOT NULL,
+    employee_ratio DOUBLE NOT NULL
+);
+
+CREATE TABLE tax_deduction (
+                               id INT PRIMARY KEY AUTO_INCREMENT,
+                               name VARCHAR(100) NOT NULL,
+                               amount DOUBLE NOT NULL,
+                               description VARCHAR(255)
+);
+
+CREATE TABLE tax_form (
+                          id INT PRIMARY KEY AUTO_INCREMENT,
+                          salary DOUBLE NOT NULL,
+                          deductions DOUBLE NOT NULL,
+                          tax_amount DOUBLE NOT NULL
+);

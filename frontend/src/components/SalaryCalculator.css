@@ -4,7 +4,8 @@
   box-shadow: 0 2px 4px rgba(0,0,0,0.1);
   padding: 2rem;
   margin: 2rem auto;
-  max-width: 1200px;
+  max-width: 2000px;
+  width: 98%;
 }
 
 .salary-calculator h2 {
@@ -14,8 +15,8 @@
 }
 
 .calculator-inputs {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 2rem;
   margin-bottom: 2rem;
 }
@@ -24,16 +25,23 @@
   background: #f8f9fa;
   padding: 1.5rem;
   border-radius: 6px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.5rem;
+  align-items: start;
 }
 
 .input-group h3 {
   margin-bottom: 1rem;
   color: #495057;
   font-size: 1.1rem;
+  grid-column: 1 / -1;
 }
 
 .input-field {
-  margin-bottom: 1rem;
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .input-field label {
@@ -43,7 +51,8 @@
   font-size: 0.9rem;
 }
 
-.input-field input {
+.input-field input,
+.input-field select {
   width: 100%;
   padding: 0.5rem;
   border: 1px solid #ced4da;
@@ -51,10 +60,49 @@
   font-size: 1rem;
 }
 
-.input-field input:focus {
+.input-field input:focus,
+.input-field select:focus {
   outline: none;
   border-color: #86b7fe;
   box-shadow: 0 0 0 0.25rem rgba(13,110,253,.25);
+}
+
+.checkbox-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.75rem;
+  grid-column: 1 / -1;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  padding: 0.75rem;
+  border-radius: 6px;
+  transition: all 0.2s;
+  background-color: #fff;
+  border: 1px solid #e9ecef;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.checkbox-label:hover {
+  background-color: #f8f9fa;
+  border-color: #86b7fe;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: auto;
+  margin-right: 0.75rem;
+  transform: scale(1.1);
+}
+
+.checkbox-label input[type="checkbox"]:checked + span {
+  font-weight: 600;
+  color: #0d6efd;
 }
 
 .calculation-results {
@@ -123,4 +171,121 @@ tr:hover {
 .summary-item span {
   font-weight: 600;
   color: #0d6efd;
+}
+
+.calculate-section {
+  text-align: center;
+  margin: 2rem 0;
+}
+
+.calculate-btn {
+  background: #0d6efd;
+  color: white;
+  border: none;
+  padding: 0.75rem 2rem;
+  font-size: 1.1rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.calculate-btn:hover:not(:disabled) {
+  background: #0b5ed7;
+}
+
+.calculate-btn:disabled {
+  background: #6c757d;
+  cursor: not-allowed;
+}
+
+.error-message {
+  background: #f8d7da;
+  color: #721c24;
+  padding: 1rem;
+  border-radius: 6px;
+  margin-top: 1rem;
+  border: 1px solid #f5c6cb;
+}
+
+.api-results {
+  background: #d1ecf1;
+  border: 1px solid #bee5eb;
+  border-radius: 6px;
+  padding: 1.5rem;
+  margin: 2rem 0;
+}
+
+.api-results h3 {
+  color: #0c5460;
+  margin-bottom: 1rem;
+}
+
+.api-results h4 {
+  color: #0c5460;
+  margin-bottom: 1rem;
+}
+
+.api-summary {
+  background: #fff;
+  padding: 1.5rem;
+  border-radius: 6px;
+  margin-bottom: 2rem;
+}
+
+/* 响应式设计 */
+@media (min-width: 1600px) {
+  .salary-calculator {
+    max-width: 2400px;
+    width: 98%;
+  }
+  
+  .input-group {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  
+  .checkbox-group {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 1400px) and (max-width: 1599px) {
+  .salary-calculator {
+    max-width: 2000px;
+    width: 98%;
+  }
+  
+  .input-group {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  
+  .checkbox-group {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1200px) and (max-width: 1399px) {
+  .input-group {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .salary-calculator {
+    margin: 1rem auto;
+    padding: 1rem;
+    width: 98%;
+  }
+  
+  .calculator-inputs {
+    gap: 1rem;
+  }
+  
+  .input-group {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  
+  .checkbox-group {
+    grid-template-columns: 1fr;
+  }
 }

@@ -4,14 +4,15 @@ import lombok.Data;
 
 @Data
 public class MonthlySalary {
+    private int month;
     private double housingFundEmployer;
     private double housingFundEmployee;
     private double preTaxSalary;
     private double afterTaxSalary;
     private double insuranceEmployerTotal;
     private double insuranceEmployeeTotal;
-    private double netTotalSalary;
-    private double taxTotalAmount;
+    private double netSalaryWithHousingFund;
+    private double taxAmount;
     private Insurance insuranceEmployer;
     private Insurance insuranceEmployee;
 
@@ -22,8 +23,11 @@ public class MonthlySalary {
     public double getInsuranceEmployeeTotal() {
         return insuranceEmployee.getTotal();
     }
+    public double getHousingFund() {
+        return housingFundEmployer + housingFundEmployee;
+    }
 
-    public double getNetTotalSalary() {
+    public double getNetSalaryWithHousingFund() {
         return afterTaxSalary + housingFundEmployer + housingFundEmployee;
     }
 }

@@ -14,9 +14,7 @@ import com.henry.tools.repository.SocialInsuranceTypeRepository;
 import com.henry.tools.repository.HousingFundRepository;
 import org.springframework.stereotype.Service;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 @Service
 public class SalaryService {
@@ -44,6 +42,50 @@ public class SalaryService {
         List<TaxDeduction> deductions = taxDeductionRepository.findAllById(request.getDeductionIds());
         double totalDeduction = deductions.stream().mapToDouble(TaxDeduction::getAmount).sum();
 
+        InsuranceRecord insuranceRecord = getInsuranceRecord(request);
+
+        HousingFundRecord housingFundRecord = getHousingFund(request);
+
+        double preTaxSalary = request.getPreTaxSalary();
+        double monthlySocialSecurity = insuranceRecord.insuranceEmployee().getTotal() + housingFundRecord.housingFundPersonal();
+        double taxableIncome = calculateTaxableIncome(preTaxSalary, monthlySocialSecurity, totalDeduction);
+
+        Salary salary = new Salary();
+        populateMonthlySalary(taxableIncome, preTaxSalary, monthlySocialSecurity, insuranceRecord, housingFundRecord, salary);
+        populateAnnualBonus(request, salary);
+        return salary;
+    }
+
+    private static void populateAnnualBonus(SalaryRequest request, Salary salary) {
+        salary.setAnnualBonus(request.getAnnualBonus());
+        double bonusTax = calculateBonusTaxSeparately(request.getAnnualBonus());
+        salary.setAnnualBonusAfterTax(request.getAnnualBonus() - bonusTax);
+    }
+
+    private void populateMonthlySalary(double taxableIncome, double preTaxSalary, double monthlySocialSecurity, InsuranceRecord insuranceRecord, HousingFundRecord housingFundRecord, Salary salary) {
+        double totalTaxableIncome = 0;
+        double totalPaidTax = 0;
+        for(int i=1;i<=12;i++) {
+            totalTaxableIncome += taxableIncome;
+            double taxAmount = getTaxAmount(totalTaxableIncome);
+            double taxNeedToPay = taxAmount - totalPaidTax;
+            totalPaidTax += taxNeedToPay;
+            System.out.println(String.format("current paid: %.2f, total: %.2f, total paid: %.2f", taxNeedToPay, taxAmount, totalPaidTax));
+            double afterTaxSalary = preTaxSalary - monthlySocialSecurity - taxNeedToPay;
+            MonthlySalary monthlySalary = new MonthlySalary();
+            monthlySalary.setMonth(i);
+            monthlySalary.setPreTaxSalary(preTaxSalary);
+            monthlySalary.setAfterTaxSalary(afterTaxSalary);
+            monthlySalary.setInsuranceEmployee(insuranceRecord.insuranceEmployee());
+            monthlySalary.setInsuranceEmployer(insuranceRecord.insuranceEmployer());
+            monthlySalary.setTaxAmount(taxNeedToPay);
+            monthlySalary.setHousingFundEmployee(housingFundRecord.housingFundPersonal());
+            monthlySalary.setHousingFundEmployer(housingFundRecord.housingFundCompany());
+            salary.getMonthlySalaries().add(monthlySalary);
+        }
+    }
+
+    private InsuranceRecord getInsuranceRecord(SalaryRequest request) {
         List<SocialInsuranceType> insurances = socialInsuranceTypeRepository.findByCityName(request.getCityName());
         Insurance insuranceEmployer = new Insurance();
         Insurance insuranceEmployee = new Insurance();
@@ -70,42 +112,25 @@ public class SalaryService {
                 default -> throw new IllegalStateException("Unexpected value: " + insuranceName);
             }
         });
+        InsuranceRecord insuranceRecord = new InsuranceRecord(insuranceEmployer, insuranceEmployee);
+        return insuranceRecord;
+    }
 
+    private record InsuranceRecord(Insurance insuranceEmployer, Insurance insuranceEmployee) {
+    }
 
+    private HousingFundRecord getHousingFund(SalaryRequest request) {
         HousingFund housingFund = housingFundRepository.findFirstByCityName(request.getCityName());
+        double housingFundPercentageEmployee = request.getHousingFundPercentageEmployee() > 0 ? request.getHousingFundPercentageEmployee() : (housingFund != null ? housingFund.getEmployeeRatio() : 0);
+        double housingFundPercentageEmployer = request.getHousingFundPercentageEmployer() > 0 ? request.getHousingFundPercentageEmployer() : (housingFund != null ? housingFund.getEmployerRatio() : 0);
         double housingFundBase = housingFund != null ? clamp(request.getPreTaxSalary(), housingFund.getBaseLower(), housingFund.getBaseUpper()) : 0;
-        double housingFundPersonal = housingFund != null ? housingFund.getEmployeeRatio() * housingFundBase : 0;
-        double housingFundCompany = housingFund != null ? housingFund.getEmployerRatio() * housingFundBase : 0;
+        double housingFundPersonal = housingFund != null ? housingFundPercentageEmployee * housingFundBase : 0;
+        double housingFundCompany = housingFund != null ? housingFundPercentageEmployer * housingFundBase : 0;
+        HousingFundRecord housingFundRecord = new HousingFundRecord(housingFundPersonal, housingFundCompany);
+        return housingFundRecord;
+    }
 
-
-        double preTaxSalary = request.getPreTaxSalary();
-        double monthlyDeduction = totalDeduction;
-        double monthlySocialSecurity = insuranceEmployee.getTotal() + housingFundPersonal;
-        double taxableIncome = calculateTaxableIncome(preTaxSalary, monthlySocialSecurity, monthlyDeduction);
-
-        Salary salary = new Salary();
-        Map<Integer, MonthlySalary> monthlySalaryMap = new HashMap<>();
-        double totalTaxableIncome = 0;
-        double totalPaidTax = 0;
-        for(int i=1;i<=12;i++) {
-            totalTaxableIncome += taxableIncome;
-            double taxAmount = getTaxAmount(totalTaxableIncome);
-            System.out.println("total:" + taxAmount);
-            System.out.println("paied:" + totalPaidTax);
-            double taxNeedToPay = taxAmount - totalPaidTax;
-            double afterTaxSalary = preTaxSalary - monthlySocialSecurity - taxNeedToPay;
-            MonthlySalary monthlySalary = new MonthlySalary();
-            monthlySalary.setPreTaxSalary(preTaxSalary);
-            monthlySalary.setAfterTaxSalary(afterTaxSalary);
-            monthlySalary.setInsuranceEmployee(insuranceEmployee);
-            monthlySalary.setInsuranceEmployer(insuranceEmployer);
-            monthlySalary.setTaxTotalAmount(taxNeedToPay);
-            monthlySalary.setHousingFundEmployee(housingFundPersonal);
-            monthlySalary.setHousingFundEmployer(housingFundCompany);
-            salary.getMonthlySalaryMap().put(i,monthlySalary);
-            totalPaidTax += taxNeedToPay;
-        }
-        return salary;
+    private record HousingFundRecord(double housingFundPersonal, double housingFundCompany) {
     }
 
     private double clamp(double salary, double lower, double upper) {
@@ -121,25 +146,58 @@ public class SalaryService {
         return Math.max(taxableIncome, 0); // 不应为负数
     }
     private double getTaxAmount(double taxableIncome) {
-        if (taxableIncome <= 36000) return new TaxRateInfo(0.03, 0).getTaxAmount(taxableIncome);
-        else if (taxableIncome <= 144000) return new TaxRateInfo(0.1, 2520).getTaxAmount(taxableIncome-36000);
-        else if (taxableIncome <= 300000) return new TaxRateInfo(0.2, 16920).getTaxAmount(taxableIncome-144000);
-        else if (taxableIncome <= 420000) return new TaxRateInfo(0.25, 31920).getTaxAmount(taxableIncome-300000);
-        else if (taxableIncome <= 660000) return new TaxRateInfo(0.3, 52920).getTaxAmount(taxableIncome-420000);
-        else if (taxableIncome <= 960000) return new TaxRateInfo(0.35, 85920).getTaxAmount(taxableIncome-660000);
-        else return new TaxRateInfo(0.45, 181920).getTaxAmount(taxableIncome-960000);
+        double tax;
+        if (taxableIncome <= 36000) {
+            tax = taxableIncome * 0.03;
+        } else if (taxableIncome <= 144000) {
+            tax = taxableIncome * 0.10 - 2520;
+        } else if (taxableIncome <= 300000) {
+            tax = taxableIncome * 0.20 - 16920;
+        } else if (taxableIncome <= 420000) {
+            tax = taxableIncome * 0.25 - 31920;
+        } else if (taxableIncome <= 660000) {
+            tax = taxableIncome * 0.30 - 52920;
+        } else if (taxableIncome <= 960000) {
+            tax = taxableIncome * 0.35 - 85920;
+        } else {
+            tax = taxableIncome * 0.45 - 181920;
+        }
+
+        return Math.max(tax, 0);
     }
 
-    private static class TaxRateInfo {
-        double rate;
-        int quickDeduction;
-        TaxRateInfo(double rate, int quickDeduction) {
-            this.rate = rate;
-            this.quickDeduction = quickDeduction;
+    // 年终奖单独计税
+    public static double calculateBonusTaxSeparately(double bonus) {
+        // 将年终奖除以12，确定适用税率
+        double monthlyAmount = bonus / 12;
+
+        double taxRate;
+        double quickDeduction;
+
+        if (monthlyAmount <= 3000) {
+            taxRate = 0.03;
+            quickDeduction = 0;
+        } else if (monthlyAmount <= 12000) {
+            taxRate = 0.10;
+            quickDeduction = 210;
+        } else if (monthlyAmount <= 25000) {
+            taxRate = 0.20;
+            quickDeduction = 1410;
+        } else if (monthlyAmount <= 35000) {
+            taxRate = 0.25;
+            quickDeduction = 2660;
+        } else if (monthlyAmount <= 55000) {
+            taxRate = 0.30;
+            quickDeduction = 4410;
+        } else if (monthlyAmount <= 80000) {
+            taxRate = 0.35;
+            quickDeduction = 7160;
+        } else {
+            taxRate = 0.45;
+            quickDeduction = 15160;
         }
-        public double getTaxAmount(double taxableIncome) {
-            return taxableIncome * rate + quickDeduction;
-        }
+
+        return bonus * taxRate - quickDeduction;
     }
 }
 

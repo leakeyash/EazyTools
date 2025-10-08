@@ -1,83 +1,49 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import './SalaryCalculator.css';
+import { salaryApi } from '../services/salaryApi';
+import type { SalaryRequest, Salary } from '../types/Salary';
+
+// 个税专项抵扣类型
+interface DeductionTypes {
+  childrenEducation: boolean;    // 子女教育
+  elderlyCare: boolean;         // 赡养老人
+  housingLoanInterest: boolean; // 住房贷款利息
+  housingRent: boolean;         // 住房租金
+  continuingEducation: boolean; // 继续教育
+  childrenCare: boolean; //3岁以下婴幼儿照护
+  medicalExpenses: boolean;     // 大病医疗
+}
 
 interface SalaryInputs {
-  monthlyGross: number;
-  insuranceBase: number;
-  pensionRate: number;
-  medicalRate: number;
-  unemploymentRate: number;
-  housingFundRate: number;
-  deductions: number;
-  yearEndBonus: number;
+  monthlyBasicSalary: number;     // 月基本工资
+  yearEndBonus: number;           // 年终奖
+  deductions: DeductionTypes;     // 专项抵扣
+  city: string;                   // 城市
+  companyHousingFundRate: number; // 公司公积金比例
+  personalHousingFundRate: number; // 个人公积金比例
 }
-
-interface MonthlyCalculation {
-  month: number;
-  grossSalary: number;
-  socialInsurance: number;
-  housingFund: number;
-  taxableIncome: number;
-  tax: number;
-  netSalary: number;
-}
-
-const DEFAULT_RATES = {
-  pensionRate: 8,
-  medicalRate: 2,
-  unemploymentRate: 0.5,
-  housingFundRate: 12,
-};
-
-const calculateMonthlyTax = (taxableIncome: number): number => {
-  const annualTaxableIncome = taxableIncome * 12;
-  let tax = 0;
-
-  if (annualTaxableIncome <= 36000) {
-    tax = annualTaxableIncome * 0.03;
-  } else if (annualTaxableIncome <= 144000) {
-    tax = annualTaxableIncome * 0.1 - 2520;
-  } else if (annualTaxableIncome <= 300000) {
-    tax = annualTaxableIncome * 0.2 - 16920;
-  } else if (annualTaxableIncome <= 420000) {
-    tax = annualTaxableIncome * 0.25 - 31920;
-  } else if (annualTaxableIncome <= 660000) {
-    tax = annualTaxableIncome * 0.3 - 52920;
-  } else if (annualTaxableIncome <= 960000) {
-    tax = annualTaxableIncome * 0.35 - 85920;
-  } else {
-    tax = annualTaxableIncome * 0.45 - 181920;
-  }
-
-  return tax / 12;
-};
-
-const calculateBonusTax = (bonus: number): number => {
-  if (bonus <= 3000) {
-    return bonus * 0.03;
-  } else if (bonus <= 12000) {
-    return bonus * 0.1 - 210;
-  } else if (bonus <= 25000) {
-    return bonus * 0.2 - 1410;
-  } else if (bonus <= 35000) {
-    return bonus * 0.25 - 2660;
-  } else if (bonus <= 55000) {
-    return bonus * 0.3 - 4410;
-  } else if (bonus <= 80000) {
-    return bonus * 0.35 - 7160;
-  } else {
-    return bonus * 0.45 - 15160;
-  }
-};
 
 export const SalaryCalculator: React.FC = () => {
   const [inputs, setInputs] = useState<SalaryInputs>({
-    monthlyGross: 20000,
-    insuranceBase: 20000,
-    ...DEFAULT_RATES,
-    deductions: 1000,
-    yearEndBonus: 20000,
+    monthlyBasicSalary: 15000,
+    yearEndBonus: 30000,
+    deductions: {
+      childrenEducation: false,
+      elderlyCare: false,
+      housingLoanInterest: false,
+      housingRent: true,
+      continuingEducation: false,
+      childrenCare: true,
+      medicalExpenses: false,
+    },
+    city: '上海',
+    companyHousingFundRate: 7,
+    personalHousingFundRate: 7,
   });
+
+  const [apiResult, setApiResult] = useState<Salary | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -87,46 +53,65 @@ export const SalaryCalculator: React.FC = () => {
     }));
   };
 
-  const calculations = useMemo(() => {
-    const months: MonthlyCalculation[] = [];
-    let annualNetSalary = 0;
+  const handleSelectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const { name, value } = e.target;
+    setInputs(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
 
-    // Calculate monthly amounts
-    for (let month = 1; month <= 12; month++) {
-      const socialInsurance = inputs.insuranceBase * 
-        (inputs.pensionRate + inputs.medicalRate + inputs.unemploymentRate) / 100;
-      
-      const housingFund = inputs.insuranceBase * inputs.housingFundRate / 100;
-      
-      const taxableIncome = inputs.monthlyGross - socialInsurance - housingFund - inputs.deductions;
-      const tax = calculateMonthlyTax(taxableIncome);
-      const netSalary = taxableIncome - tax;
+  const handleDeductionChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, checked } = e.target;
+    setInputs(prev => ({
+      ...prev,
+      deductions: {
+        ...prev.deductions,
+        [name]: checked
+      }
+    }));
+  };
 
-      months.push({
-        month,
-        grossSalary: inputs.monthlyGross,
-        socialInsurance,
-        housingFund,
-        taxableIncome,
-        tax,
-        netSalary,
-      });
-
-      annualNetSalary += netSalary;
-    }
-
-    // Add year-end bonus
-    if (inputs.yearEndBonus > 0) {
-      const bonusTax = calculateBonusTax(inputs.yearEndBonus);
-      annualNetSalary += inputs.yearEndBonus - bonusTax;
-    }
-
-    return {
-      months,
-      annualNetSalary,
-      yearEndBonusAfterTax: inputs.yearEndBonus - calculateBonusTax(inputs.yearEndBonus),
+  // 将专项抵扣转换为API需要的ID数组
+  const getDeductionIds = (deductions: DeductionTypes): number[] => {
+    const deductionMap: Record<string, number> = {
+      childrenEducation: 1,
+      childrenCare: 2,
+      continuingEducation: 3,
+      housingLoanInterest: 4,
+      housingRent: 5,
+      elderlyCare: 6
     };
-  }, [inputs]);
+
+    return Object.entries(deductions)
+      .filter(([, enabled]) => enabled)
+      .map(([key]) => deductionMap[key])
+      .filter(id => id !== undefined);
+  };
+
+  const handleCalculate = async () => {
+    setIsLoading(true);
+    setError(null);
+    setApiResult(null);
+
+    try {
+      const salaryRequest: SalaryRequest = {
+        preTaxSalary: inputs.monthlyBasicSalary,
+        annualBonus: inputs.yearEndBonus,
+        cityName: inputs.city,
+        housingFundPercentageEmployer: inputs.companyHousingFundRate/100,
+        housingFundPercentageEmployee: inputs.personalHousingFundRate/100,
+        deductionIds: getDeductionIds(inputs.deductions),
+      };
+
+      const result = await salaryApi.create(salaryRequest);
+      setApiResult(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '计算失败，请重试');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   return (
     <div className="salary-calculator">
@@ -136,29 +121,11 @@ export const SalaryCalculator: React.FC = () => {
         <div className="input-group">
           <h3>基本信息</h3>
           <div className="input-field">
-            <label>月工资总额</label>
+            <label>月基本工资</label>
             <input
               type="number"
-              name="monthlyGross"
-              value={inputs.monthlyGross}
-              onChange={handleInputChange}
-            />
-          </div>
-          <div className="input-field">
-            <label>五险一金基数</label>
-            <input
-              type="number"
-              name="insuranceBase"
-              value={inputs.insuranceBase}
-              onChange={handleInputChange}
-            />
-          </div>
-          <div className="input-field">
-            <label>专项附加扣除</label>
-            <input
-              type="number"
-              name="deductions"
-              value={inputs.deductions}
+              name="monthlyBasicSalary"
+              value={inputs.monthlyBasicSalary}
               onChange={handleInputChange}
             />
           </div>
@@ -171,96 +138,175 @@ export const SalaryCalculator: React.FC = () => {
               onChange={handleInputChange}
             />
           </div>
+          <div className="input-field">
+            <label>所在城市</label>
+            <select
+              name="city"
+              value={inputs.city}
+              onChange={handleSelectChange}
+            >
+              <option value="上海">上海</option>
+              <option value="广州">广州</option>
+            </select>
+          </div>
         </div>
 
         <div className="input-group">
-          <h3>费率设置</h3>
+          <h3>个税专项抵扣</h3>
+          <div className="checkbox-group">
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                name="childrenEducation"
+                checked={inputs.deductions.childrenEducation}
+                onChange={handleDeductionChange}
+              />
+              <span>子女教育 (1000元/月)</span>
+            </label>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                name="childrenCare"
+                checked={inputs.deductions.childrenCare}
+                onChange={handleDeductionChange}
+              />
+              <span>3岁以下婴幼儿照护 (1000元/月)</span>
+            </label>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                name="continuingEducation"
+                checked={inputs.deductions.continuingEducation}
+                onChange={handleDeductionChange}
+              />
+              <span>继续教育 (400元/月)</span>
+            </label>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                name="housingLoanInterest"
+                checked={inputs.deductions.housingLoanInterest}
+                onChange={handleDeductionChange}
+              />
+              <span>住房贷款利息 (1000元/月)</span>
+            </label>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                name="housingRent"
+                checked={inputs.deductions.housingRent}
+                onChange={handleDeductionChange}
+              />
+              <span>住房租金 (1500元/月)</span>
+            </label>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                name="elderlyCare"
+                checked={inputs.deductions.elderlyCare}
+                onChange={handleDeductionChange}
+              />
+              <span>赡养老人 (2000元/月)</span>
+            </label>
+          </div>
+        </div>
+
+        <div className="input-group">
+          <h3>公积金设置</h3>
           <div className="input-field">
-            <label>养老保险费率 (%)</label>
+            <label>公司公积金比例 (%)</label>
             <input
               type="number"
-              name="pensionRate"
-              value={inputs.pensionRate}
+              name="companyHousingFundRate"
+              value={inputs.companyHousingFundRate}
               onChange={handleInputChange}
               step="0.1"
+              min="0"
+              max="12"
             />
           </div>
           <div className="input-field">
-            <label>医疗保险费率 (%)</label>
+            <label>个人公积金比例 (%)</label>
             <input
               type="number"
-              name="medicalRate"
-              value={inputs.medicalRate}
+              name="personalHousingFundRate"
+              value={inputs.personalHousingFundRate}
               onChange={handleInputChange}
               step="0.1"
-            />
-          </div>
-          <div className="input-field">
-            <label>失业保险费率 (%)</label>
-            <input
-              type="number"
-              name="unemploymentRate"
-              value={inputs.unemploymentRate}
-              onChange={handleInputChange}
-              step="0.1"
-            />
-          </div>
-          <div className="input-field">
-            <label>公积金费率 (%)</label>
-            <input
-              type="number"
-              name="housingFundRate"
-              value={inputs.housingFundRate}
-              onChange={handleInputChange}
-              step="0.1"
+              min="0"
+              max="12"
             />
           </div>
         </div>
       </div>
 
-      <div className="calculation-results">
-        <h3>月度明细</h3>
-        <div className="table-container">
-          <table>
-            <thead>
-              <tr>
-                <th>月份</th>
-                <th>税前工资</th>
-                <th>五险</th>
-                <th>公积金</th>
-                <th>应纳税所得额</th>
-                <th>个人所得税</th>
-                <th>实发工资</th>
-              </tr>
-            </thead>
-            <tbody>
-              {calculations.months.map(month => (
-                <tr key={month.month}>
-                  <td>{month.month}月</td>
-                  <td>{month.grossSalary.toFixed(2)}</td>
-                  <td>{month.socialInsurance.toFixed(2)}</td>
-                  <td>{month.housingFund.toFixed(2)}</td>
-                  <td>{month.taxableIncome.toFixed(2)}</td>
-                  <td>{month.tax.toFixed(2)}</td>
-                  <td>{month.netSalary.toFixed(2)}</td>
+      <div className="calculate-section">
+        <button 
+          className="calculate-btn"
+          onClick={handleCalculate}
+          disabled={isLoading}
+        >
+          {isLoading ? '计算中...' : '计算工资'}
+        </button>
+        
+        {error && (
+          <div className="error-message">
+            {error}
+          </div>
+        )}
+      </div>
+
+      {apiResult && (
+        <div className="api-results">
+          <h3>API计算结果</h3>
+          <div className="api-summary">
+            <div className="summary-item">
+              <label>年度净收入：</label>
+              <span>{apiResult.netIncomeAnnual.toFixed(2)}</span>
+            </div>
+            <div className="summary-item">
+              <label>年度净收入（含年终奖）：</label>
+              <span>{apiResult.netIncomeAnnualWithBonus.toFixed(2)}</span>
+            </div>
+            <div className="summary-item">
+              <label>年度净收入（含公积金）：</label>
+              <span>{apiResult.netIncomeAnnualWithHousingFund.toFixed(2)}</span>
+            </div>
+            <div className="summary-item">
+              <label>年度净收入（含年终奖和公积金）：</label>
+              <span>{apiResult.netIncomeAnnualWithBonusAndHousingFund.toFixed(2)}</span>
+            </div>
+          </div>
+          
+          <div className="table-container">
+            <h4>月度明细（API结果）</h4>
+            <table>
+              <thead>
+                <tr>
+                  <th>月份</th>
+                  <th>税前工资</th>
+                  <th>社保</th>
+                  <th>公积金</th>
+                  <th>个税</th>
+                  <th>税后工资</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="annual-summary">
-          <h3>年度总结</h3>
-          <div className="summary-item">
-            <label>年终奖税后：</label>
-            <span>{calculations.yearEndBonusAfterTax.toFixed(2)}</span>
+              </thead>
+              <tbody>
+                {apiResult.monthlySalaries.map(month => (
+                  <tr key={month.month}>
+                    <td>{month.month}月</td>
+                    <td>{month.preTaxSalary.toFixed(2)}</td>
+                    <td>{month.insuranceEmployeeTotal.toFixed(2)}</td>
+                    <td>{month.housingFund.toFixed(2)}</td>
+                    <td>{month.taxAmount.toFixed(2)}</td>
+                    <td>{month.afterTaxSalary.toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <div className="summary-item">
-            <label>年度总收入(税后)：</label>
-            <span>{calculations.annualNetSalary.toFixed(2)}</span>
-          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
